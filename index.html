@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1A0A2E">
+<title>NEON RUNNER</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231A0A2E'/><rect x='9' y='9' width='14' height='14' fill='%2339FF14'/></svg>">
+<script>if (window.self !== window.top) document.documentElement.classList.add('incorporato');</script>
+<style>
+:root { --viola: #1A0A2E; --rosa: #FF69B4; --verde: #39FF14; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  background: var(--viola); color: #fff;
+  font: 600 18px/1.4 "Avenir Next", Futura, "Century Gothic", "Trebuchet MS", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+/* Area di gioco. Telefoni e tablet: tutto lo schermo. Computer: 9:16, larga al massimo 600px, al centro. */
+#area {
+  position: fixed; inset: 0; margin: auto; overflow: hidden; container-type: size; background: var(--viola);
+  width: min(600px, 100vw, 100vh * 9 / 16); aspect-ratio: 9 / 16; height: auto;
+  box-shadow: 0 0 0 1px rgb(255 105 180 / .35), 0 0 50px rgb(255 105 180 / .16);
+}
+@media (hover: none) and (pointer: coarse) { #area { width: 100%; height: 100%; aspect-ratio: auto; box-shadow: none; } }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+/* Sfocatura dei bordi: cresce con la velocità e si spegne verso il centro */
+.bordo {
+  position: absolute; top: 0; bottom: 0; width: clamp(24px, 10cqw, 130px); pointer-events: none;
+  -webkit-backdrop-filter: blur(var(--sfoca, 0px)); backdrop-filter: blur(var(--sfoca, 0px));
+}
+.bordo.sx { left: 0; -webkit-mask-image: linear-gradient(to right, #000 45%, transparent); mask-image: linear-gradient(to right, #000 45%, transparent); }
+.bordo.dx { right: 0; -webkit-mask-image: linear-gradient(to left, #000 45%, transparent); mask-image: linear-gradient(to left, #000 45%, transparent); }
+
+#punti {
+  position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
+  font-size: clamp(36px, 8cqw, 60px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 6px var(--viola), 0 0 16px var(--verde); pointer-events: none;
+}
+#festa { pointer-events: none; z-index: 1; }
+.schermata {
+  position: absolute; inset: 0; padding: 20px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 2.4cqh, 20px);
+}
+#inizio { background: var(--viola); cursor: pointer; touch-action: none; }
+#fine { background: rgb(10 3 20 / .82); }
+
+h1, h2 {
+  font-weight: 800; line-height: 1; color: #ffe3f1; letter-spacing: .02em;
+  text-shadow: 0 0 4px var(--rosa), 0 0 12px var(--rosa), 0 0 28px var(--rosa), 0 0 60px #ff1f90;
+}
+h1 { font-size: clamp(44px, min(19cqw, 24cqh), 150px); }
+h2 { font-size: clamp(40px, min(10cqw, 17cqh), 100px); }
+.invito { font-size: clamp(18px, 3cqw, 26px); }
+.finale { font-size: clamp(52px, 18cqh, 130px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.finale small { display: block; font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+.nuovo {
+  font-size: clamp(26px, 6cqw, 42px); font-weight: 800; line-height: 1.1; color: var(--verde);
+  text-shadow: 0 0 10px var(--verde), 0 0 30px var(--verde); animation: flash .8s ease-in-out infinite;
+}
+@keyframes flash { 50% { opacity: .25; transform: scale(1.07); } }
+#ancora {
+  font: inherit; font-size: 21px; font-weight: 800; min-height: 56px; padding: 0 32px; margin-top: 6px;
+  color: var(--viola); background: var(--verde); border: 0; border-radius: 8px; cursor: pointer;
+  box-shadow: 0 0 12px var(--verde), 0 0 36px rgb(57 255 20 / .5); touch-action: manipulation;
+}
+#ancora:hover { background: #7dff63; }
+#ancora:active { transform: translateY(2px); }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.azioni { display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 2.4cqh, 20px); }
+.condivisione { position: relative; }
+#condividi {
+  font: inherit; font-weight: 700; min-height: 48px; padding: 0 24px; color: #fff; cursor: pointer;
+  background: rgb(255 105 180 / .14); border: 2px solid var(--rosa); border-radius: 8px; touch-action: manipulation;
+}
+#condividi:hover { background: rgb(255 105 180 / .32); }
+#condividi:active { transform: translateY(2px); }
+#copiato {
+  position: absolute; left: 50%; top: calc(100% + 12px); padding: 5px 14px; border-radius: 6px; white-space: nowrap;
+  font-size: 16px; font-weight: 800; color: var(--viola); background: var(--verde); box-shadow: 0 0 14px rgb(57 255 20 / .6);
+  opacity: 0; transform: translateX(-50%); pointer-events: none;
+}
+#copiato::before { content: ""; position: absolute; left: 50%; top: -5px; width: 12px; height: 12px; margin-left: -6px; background: inherit; transform: rotate(45deg); }
+#copiato.mostra { animation: tooltip 1.8s ease-out; }
+@keyframes tooltip {
+  0% { opacity: 0; transform: translate(-50%, -10px) scale(.8); }
+  12% { opacity: 1; transform: translate(-50%, 2px) scale(1.06); }
+  20%, 78% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 4px); }
+}
+#audio {
+  position: absolute; z-index: 2; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
+  width: 48px; height: 48px; padding: 11px; border: 0; border-radius: 8px; background: rgb(26 10 46 / .7);
+  color: var(--verde); cursor: pointer; touch-action: manipulation;
+}
+#audio:hover { background: #3a1a5e; }
+#audio svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#audio .muto, #audio.spento .onde { display: none; }
+#audio.spento { color: var(--rosa); }
+#audio.spento .muto { display: inline; }
+/* Comandi a schermo: solo sui dispositivi a tocco e solo durante la corsa */
+#frecce { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  #frecce {
+    position: absolute; left: 0; right: 0; bottom: max(16px, calc(env(safe-area-inset-bottom) + 6px)); padding: 0 18px;
+    display: flex; justify-content: space-between; pointer-events: none;
+  }
+}
+#frecce button {
+  width: 72px; height: 72px; padding: 18px; border-radius: 50%; pointer-events: auto; touch-action: none;
+  color: #fff; background: rgb(255 105 180 / .2); border: 2px solid rgb(255 105 180 / .55); opacity: .75;
+}
+#frecce button.premuto { background: rgb(57 255 20 / .4); border-color: var(--verde); opacity: 1; }
+#frecce svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+/* Blocco in verticale per i browser che non permettono di fermare la rotazione (iPhone) */
+#gira { display: none; z-index: 5; background: var(--viola); }
+#gira svg { width: 76px; fill: none; stroke: var(--verde); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 8px var(--verde)); }
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) { html:not(.incorporato) #gira { display: flex; } }
+.aiuto { font-size: clamp(15px, 2.2cqw, 18px); max-width: 34em; text-wrap: balance; color: #e3d3f2; }
+@media (prefers-reduced-motion: reduce) { .nuovo { animation: none; } }
+
+/* Gioco incorporato in un riquadro basso e largo, per esempio un iframe 16:9 */
+@media (orientation: landscape) and (max-height: 480px) {
+  .incorporato #area { width: 100%; height: 100%; aspect-ratio: auto; box-shadow: none; }
+}
+@container (max-height: 420px) {
+  .schermata { padding: 8px 14px; gap: 2cqh; }
+  h1 { font-size: min(11cqw, 24cqh); white-space: nowrap; }
+  h2 { font-size: min(9cqw, 15cqh); }
+  .invito { font-size: clamp(15px, 6cqh, 20px); }
+  .aiuto { font-size: clamp(12px, 4.6cqh, 16px); line-height: 1.35; max-width: 40em; }
+  .finale { font-size: 20cqh; }
+  .finale small { font-size: 13px; margin: 0; }
+  #fine p { line-height: 1.1; font-size: clamp(13px, 5cqh, 17px); }
+  #fine .finale { font-size: 20cqh; line-height: 1; }
+  #fine .nuovo { font-size: clamp(18px, 8cqh, 28px); }
+  .azioni { flex-direction: row; gap: 10px; }
+  #ancora, #condividi { min-height: 44px; margin: 0; padding: 0 14px; font-size: 15px; white-space: nowrap; }
+  #copiato { top: auto; bottom: calc(100% + 10px); }
+  #copiato::before { top: auto; bottom: -5px; }
+  #audio { top: 6px; left: 6px; width: 44px; height: 44px; }
+  #punti { top: 8px; right: 14px; font-size: clamp(28px, 13cqh, 44px); }
+  /* Frecce ai lati della strada, con il salto sopra quella destra */
+  #frecce { bottom: 8px; padding: 0 10px; }
+  #frecce button { width: 52px; height: 52px; padding: 13px; }
+  #frecce [data-mossa="su"] { position: absolute; right: 10px; bottom: 60px; }
+}
+@container (max-height: 420px) and (max-width: 480px) {
+  #inizio { padding-top: 34px; } /* il titolo resta sotto l'icona dell'audio */
+  h1 { font-size: min(10.5cqw, 20cqh); }
+  .azioni { gap: 8px; }
+  #ancora, #condividi { padding: 0 2.6cqw; font-size: min(13px, 3.9cqw); }
+}
+</style>
+</head>
+<body>
+<div id="area">
+<canvas id="gioco" aria-label="Strada al neon a tre corsie"></canvas>
+<div class="bordo sx"></div>
+<div class="bordo dx"></div>
+<div id="punti" hidden>0</div>
+
+<button id="audio" type="button" aria-label="Audio" aria-pressed="true">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9z"/><path class="onde" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="muto" d="M17 9.5l5 5M22 9.5l-5 5"/></svg>
+</button>
+
+<main id="inizio" class="schermata">
+  <h1>NEON RUNNER</h1>
+  <p class="invito">Premi SPAZIO o tocca per giocare</p>
+  <p class="aiuto">Frecce o scorri di lato per cambiare corsia, SPAZIO o scorri in su per saltare. Gli ostacoli alti e scuri si possono solo schivare. M attira le monete, S ti protegge da un urto.</p>
+</main>
+
+<section id="fine" class="schermata" role="dialog" aria-label="Game over" hidden>
+  <h2>GAME OVER</h2>
+  <p class="finale"><small>Punteggio finale</small><span id="finale">0</span></p>
+  <p id="nuovo" class="nuovo" role="status" hidden>NUOVO RECORD!</p>
+  <p>Punteggio massimo: <span id="record">0</span></p>
+  <div class="azioni">
+  <button id="ancora" type="button">Gioca di nuovo</button>
+  <div class="condivisione">
+    <button id="condividi" type="button">Condividi il punteggio</button>
+    <span id="copiato" role="status"></span>
+  </div>
+  </div>
+</section>
+<canvas id="festa" hidden></canvas>
+
+<div id="frecce" hidden>
+  <button type="button" data-mossa="sinistra" aria-label="Corsia a sinistra"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button>
+  <button type="button" data-mossa="su" aria-label="Salta"><svg viewBox="0 0 24 24"><path d="M4 15l8-8 8 8"/></svg></button>
+  <button type="button" data-mossa="destra" aria-label="Corsia a destra"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
+</div>
+<div id="gira" class="schermata" role="alert">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2M2 9a10 10 0 0 1 2-4M22 15a10 10 0 0 1-2 4"/></svg>
+  <p class="invito">Gira il telefono in verticale per giocare</p>
+</div>
+
+</div>
+<script>
+'use strict';
+/* ---------- Regole del gioco (metri e secondi) ---------- */
+const VELOCITA_MAX = 28, PARTENZA = .6, SECONDI_AL_MASSIMO = 90;
+const PUNTI_MONETA = 10;
+const COMBO_MAX = 5, COMBO_SECONDI = 2;    // tempo per prendere la moneta successiva
+const PAUSA_MIN = 1.1, PAUSA_MAX = 1.7;   // secondi tra una fila di ostacoli e la successiva
+const PROB_DUE_CORSIE = .5, PROB_MONETE = .7;
+const CORSIA = 2.2, STRADA = CORSIA * 1.5; // larghezza corsia e mezza strada
+const LATO = 1.15;                         // lato del giocatore
+const SALITA = .3, SOSPENSIONE = .1, DISCESA = .3, ALTEZZA_SALTO = 2.2;
+const PROB_ALTO = .4;                      // ostacoli che non si possono saltare
+const ALTO_BASSO = 1.15, ALTO_ALTO = 2.8;  // altezze dei due tipi di ostacolo
+const BONUS_MIN = 30, BONUS_MAX = 43;      // secondi tra un potenziamento e l'altro (più l'attesa della fila: 45 al massimo)
+const SECONDI_MAGNETE = 5, VELOCITA_MAGNETE = 45;
+const BLU = '#2D9CFF', ARANCIO = '#FF8A1F';
+const CHIAVE = 'neon-runner-record', CHIAVE_AUDIO = 'neon-runner-audio';
+
+const VIOLA = '#1A0A2E', ROSA = '#FF69B4', ROSA_SCURO = '#FF1493', VERDE = '#39FF14';
+const CARATTERE = getComputedStyle(document.body).fontFamily;
+const $ = id => document.getElementById(id);
+const tela = $('gioco'), c = tela.getContext('2d');
+const caso = (a, b) => a + Math.random() * (b - a);
+const limita = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- Stato ---------- */
+let stato = 'inizio'; // inizio | corsa | urto | fine
+let g, record = 0, fineAlle = 0;
+try { record = Number(localStorage.getItem(CHIAVE)) || 0; } catch {} // bloccato in alcune modalità private
+
+function azzera() {
+  // corsia cambia subito, x la raggiunge con una breve animazione
+  // salto: secondi dall'inizio del salto, -1 quando è a terra
+  g = { t: 0, z: 0, corsia: 0, x: 0, y: 0, salto: -1, attesaSalto: 0, prossima: 45, ostacoli: [], monete: [], scintille: [], raccolte: 0, linee: [], scia: [],
+    combo: 0, comboTempo: 0, lampo: 0, puntiMonete: 0,
+    bonus: [], prossimoBonus: caso(BONUS_MIN, BONUS_MAX), magnete: 0, scudo: false, grazia: 0 }; // combo 0 = nessuna, 1 = prima moneta, 2-5 = moltiplicatore
+}
+azzera();
+const ritmo = () => PARTENZA + (1 - PARTENZA) * Math.min(1, g.t / SECONDI_AL_MASSIMO);
+const velocita = () => VELOCITA_MAX * ritmo();
+const punti = () => Math.floor(g.t) + g.puntiMonete;
+
+function inizia() {
+  if (coricato.matches) return;
+  bloccaVerticale();
+  ripresa = 0;
+  azzera();
+  $('frecce').hidden = false;
+  festa = [];
+  stato = 'corsa';
+  $('inizio').hidden = $('fine').hidden = true;
+  $('punti').hidden = false;
+}
+// All'urto il gioco si ferma e vibra; la schermata di game over arriva subito dopo.
+const DURATA_VIBRAZIONE = .3, AMPIEZZA_VIBRAZIONE = 5; // secondi e pixel
+const menoMovimento = matchMedia('(prefers-reduced-motion: reduce)');
+let vibrazione = 0, scarto = [0, 0];
+function vibra(dt) {
+  vibrazione -= dt;
+  const a = vibrazione > 0 && !menoMovimento.matches ? AMPIEZZA_VIBRAZIONE : 0;
+  scarto = [caso(-a, a), caso(-a, a)];
+  $('punti').style.transform = `translate(${scarto[0]}px, ${scarto[1]}px)`;
+  if (vibrazione <= 0) mostraFine();
+}
+function gameOver() {
+  $('frecce').hidden = true;
+  stato = 'urto'; vibrazione = DURATA_VIBRAZIONE;
+  g.combo = 0;
+  const p = punti(), battuto = p > record;
+  suono('urto');
+  if (battuto) { record = p; try { localStorage.setItem(CHIAVE, p); } catch {} }
+  scintille(g.x, g.y + LATO / 2, 26, VERDE, 6);
+  $('finale').textContent = p;
+  $('record').textContent = record;
+  $('nuovo').hidden = !battuto;
+}
+function mostraFine() {
+  stato = 'fine'; fineAlle = performance.now();
+  if (!$('nuovo').hidden) { suono('record'); esplodi(); }
+  $('punti').hidden = true;
+  $('fine').hidden = false;
+}
+
+/* ---------- Logica ---------- */
+function creaFila() {
+  const z = g.prossima, v = velocita();
+  const corsie = [-1, 0, 1].sort(() => Math.random() - .5).slice(0, Math.random() < PROB_DUE_CORSIE ? 2 : 1);
+  for (const corsia of corsie) g.ostacoli.push({ corsia, z, alto: Math.random() < PROB_ALTO });
+  const distacco = caso(PAUSA_MIN, PAUSA_MAX) * v;
+  if (g.t >= g.prossimoBonus) {
+    g.bonus.push({ tipo: Math.random() < .5 ? 'magnete' : 'scudo', corsia: Math.floor(Math.random() * 3) - 1, z: z + distacco / 2 });
+    g.prossimoBonus = g.t + caso(BONUS_MIN, BONUS_MAX);
+  }
+  // Le monete stanno a metà tra due file, lontane dagli ostacoli.
+  else if (Math.random() < PROB_MONETE) {
+    const corsia = Math.floor(Math.random() * 3) - 1, n = Math.random() < .5 ? 1 : 3;
+    for (let i = 0; i < n; i++) g.monete.push({ corsia, x: corsia * CORSIA, y: .8, z: z + distacco / 2 + (i - (n - 1) / 2) * 2.4 });
+  }
+  g.prossima += distacco;
+}
+// Arco del salto: sale rallentando, resta sospeso, scende accelerando.
+function altezzaSalto(t) {
+  if (t < SALITA) return ALTEZZA_SALTO * (1 - (1 - t / SALITA) ** 2);
+  t -= SALITA + SOSPENSIONE;
+  return t < 0 ? ALTEZZA_SALTO : ALTEZZA_SALTO * Math.max(0, 1 - (t / DISCESA) ** 2);
+}
+const DURATA_LAMPO = .3;
+function prendiCombo() {
+  if (g.combo < COMBO_MAX) { g.combo++; if (g.combo > 1) g.lampo = DURATA_LAMPO; }
+  g.comboTempo = COMBO_SECONDI;
+  g.puntiMonete += PUNTI_MONETA * g.combo;
+}
+function aggiorna(dt) {
+  g.t += dt;
+  g.lampo = Math.max(0, g.lampo - dt);
+  g.magnete = Math.max(0, g.magnete - dt);
+  g.grazia = Math.max(0, g.grazia - dt);
+  g.comboTempo = Math.max(0, g.comboTempo - dt);
+  if (g.comboTempo === 0) g.combo = 0;
+  g.z += velocita() * dt;
+  g.x += (g.corsia * CORSIA - g.x) * (1 - Math.exp(-20 * dt));
+  if (g.salto >= 0) {
+    g.salto += dt;
+    if (g.salto >= SALITA + SOSPENSIONE + DISCESA) g.salto = -1;
+  }
+  if (g.salto < 0 && g.attesaSalto > 0) { g.salto = 0; g.attesaSalto = 0; suono('salto'); }
+  g.attesaSalto = Math.max(0, g.attesaSalto - dt);
+  g.y = g.salto < 0 ? 0 : altezzaSalto(g.salto);
+  g.scia.unshift([g.x, g.y]);
+  if (g.scia.length > COPIE_SCIA * PASSI_SCIA + 1) g.scia.pop();
+  muoviLinee(dt);
+  while (g.prossima < g.z + LONTANO) creaFila();
+  for (const o of g.ostacoli) if (o.corsia === g.corsia && Math.abs(o.z - g.z) < .6 && (o.alto || g.y < ALTO_BASSO - .15)) {
+    if (g.grazia > 0) continue;
+    if (!g.scudo) return gameOver();
+    g.scudo = false; g.grazia = .3; o.rotto = true; // un attimo di tregua dopo il colpo
+    suono('rottura');
+    scintille(g.x, g.y + LATO / 2, 18, ARANCIO, 6);
+    scintille(g.x, .8, 12, o.alto ? ROSA_SCURO : ROSA, 5);
+  }
+  for (const b of g.bonus) if (b.corsia === g.corsia && Math.abs(b.z - g.z) < .8 && g.y < 1.3) {
+    b.preso = true; suono('potenziamento');
+    if (b.tipo === 'magnete') g.magnete = SECONDI_MAGNETE; else g.scudo = true;
+    scintille(g.x, 1, 14, b.tipo === 'magnete' ? BLU : ARANCIO, 4);
+  }
+  for (const m of g.monete) {
+    if (g.magnete > 0) m.attratta = true; // una volta attratta arriva comunque, anche se il magnete finisce
+    if (m.attratta) {
+      const dx = g.x - m.x, dy = g.y + LATO / 2 - m.y, dz = g.z - m.z, d = Math.hypot(dx, dy, dz), passo = VELOCITA_MAGNETE * dt;
+      if (d > .8 + passo) { m.x += dx / d * passo; m.y += dy / d * passo; m.z += dz / d * passo; continue; }
+    } else if (m.corsia !== g.corsia || Math.abs(m.z - g.z) >= .8 || g.y >= 1.3) continue;
+    m.presa = true; g.raccolte++; suono('moneta');
+    prendiCombo();
+    particelleMoneta(m.x, m.y);
+  }
+  g.bonus = g.bonus.filter(b => !b.preso && b.z > g.z - 8);
+  g.ostacoli = g.ostacoli.filter(o => !o.rotto && o.z > g.z - 8);
+  g.monete = g.monete.filter(m => !m.presa && m.z > g.z - 8);
+}
+// Moneta raccolta: 8-12 puntini in tutte le direzioni, che ricadono ad arco e svaniscono in 0,4 secondi.
+const VITA_PARTICELLE = .4, GRAVITA_PARTICELLE = 7;
+function particelleMoneta(x, y) {
+  const n = 8 + Math.floor(Math.random() * 5);
+  for (let i = 0; i < n; i++) {
+    const a = caso(0, Math.PI * 2), v = caso(2, 4.5);
+    g.scintille.push({ x, y, colore: VERDE, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vita: VITA_PARTICELLE, gravita: GRAVITA_PARTICELLE, raggio: caso(.05, .09) });
+  }
+}
+function scintille(x, y, n, colore, forza) {
+  for (let i = 0; i < n; i++) g.scintille.push({ x, y, colore, vx: caso(-forza, forza), vy: caso(0, forza * 1.4), vita: caso(.25, .6) });
+}
+function muoviScintille(dt) {
+  for (const s of g.scintille) { s.vy -= (s.gravita || 12) * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vita -= dt; }
+  g.scintille = g.scintille.filter(s => s.vita > 0);
+}
+
+/* ---------- Esplosione per il nuovo record ---------- */
+let festa = [];
+function esplodi() {
+  if (menoMovimento.matches) return;
+  const forza = Math.max(W, H);
+  for (let i = 0; i < 180; i++) {
+    const a = caso(0, Math.PI * 2), v = forza * caso(.15, 1.25);
+    festa.push({
+      x: W / 2, y: H / 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, raggio: caso(2, 6), colore: i % 2 ? ROSA : VERDE,
+      vita: caso(.9, 2), attesa: i < 110 ? 0 : .36, // seconda ondata sulla terza nota
+    });
+  }
+}
+function disegnaFesta(dt) {
+  const f = $('festa');
+  if (f.hidden === festa.length > 0) f.hidden = !festa.length;
+  if (!festa.length) return;
+  if (f.width !== tela.width || f.height !== tela.height) { f.width = tela.width; f.height = tela.height; }
+  const q = f.getContext('2d');
+  q.setTransform(dpr, 0, 0, dpr, 0, 0); q.clearRect(0, 0, W, H);
+  for (const p of festa) {
+    if ((p.attesa -= dt) > 0) continue;
+    const freno = Math.exp(-1.9 * dt);
+    p.vx *= freno; p.vy = p.vy * freno + 160 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vita -= dt;
+    const a = limita(p.vita / .7, 0, 1);
+    q.fillStyle = p.colore;
+    q.globalAlpha = a * .25; q.beginPath(); q.arc(p.x, p.y, p.raggio * 2.4, 0, 7); q.fill(); // alone
+    q.globalAlpha = a; q.beginPath(); q.arc(p.x, p.y, p.raggio, 0, 7); q.fill();
+  }
+  festa = festa.filter(p => p.vita > 0);
+}
+
+/* ---------- Linee di velocità ai bordi ---------- */
+const misto = (a, b, k) => a + (b - a) * k;
+const spinta = () => (ritmo() - PARTENZA) / (1 - PARTENZA); // 0 alla partenza, 1 alla velocità massima
+function muoviLinee(dt) {
+  if (menoMovimento.matches) return;
+  const k = spinta();
+  for (const l of g.linee) l.y += l.v * misto(.8, 3, k) * dt; // y e lunghezza in frazioni dello schermo
+  g.linee = g.linee.filter(l => l.y - l.lunga < 1);
+  for (const lato of [0, 1]) if (Math.random() < misto(8, 75, k) * dt) {
+    g.linee.push({
+      lato, y: 0, v: caso(.8, 1.25), lunga: misto(.08, .3, k) * caso(.7, 1.3),
+      x: Math.random() ** 1.5, // più fitte vicino al bordo
+      spessa: caso(1, 2.2), colore: Math.random() < .5 ? '255,255,255' : '255,105,180',
+    });
+  }
+}
+let sfocatura = '';
+function disegnaLinee() {
+  const k = spinta(), zona = limita(W * .1, 24, 130);
+  for (const l of g.linee) {
+    const x = l.lato ? W - l.x * zona : l.x * zona, y1 = l.y * H, y0 = y1 - l.lunga * H;
+    const a = misto(.4, .95, k) * (1 - l.x * .7), coda = c.createLinearGradient(0, y0, 0, y1);
+    coda.addColorStop(0, `rgba(${l.colore},0)`); coda.addColorStop(1, `rgba(${l.colore},${a})`);
+    c.fillStyle = coda; c.fillRect(x - l.spessa / 2, y0, l.spessa, y1 - y0);
+  }
+  const nuova = menoMovimento.matches ? '0px' : `${(k * k * 5).toFixed(1)}px`;
+  if (nuova !== sfocatura) document.body.style.setProperty('--sfoca', sfocatura = nuova);
+}
+
+/* ---------- Suoni generati con la Web Audio API ---------- */
+let ac = null, uscita, rumoreBianco, audioAttivo = true;
+try { audioAttivo = localStorage.getItem(CHIAVE_AUDIO) !== 'no'; } catch {}
+function preparaAudio(contesto) {
+  ac = contesto;
+  uscita = ac.createGain(); uscita.gain.value = audioAttivo ? 1 : 0; uscita.connect(ac.destination);
+  rumoreBianco = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const dati = rumoreBianco.getChannelData(0);
+  for (let i = 0; i < dati.length; i++) dati[i] = Math.random() * 2 - 1;
+}
+// I browser permettono l'audio solo dopo un gesto: lo si attiva al primo tasto o tocco.
+function svegliaAudio() {
+  try {
+    if (!ac) preparaAudio(new (window.AudioContext || window.webkitAudioContext)());
+    if (ac.state !== 'running') ac.resume();
+  } catch {}
+}
+for (const tipo of ['pointerdown', 'pointerup', 'keydown']) addEventListener(tipo, svegliaAudio, true);
+
+function inviluppo(volume, inizio, durata, attacco = .005) {
+  const v = ac.createGain();
+  v.gain.setValueAtTime(.0001, inizio);
+  v.gain.exponentialRampToValueAtTime(volume, inizio + attacco);
+  v.gain.exponentialRampToValueAtTime(.0001, inizio + durata);
+  v.connect(uscita);
+  return v;
+}
+function nota(tipo, da, a, volume, ritardo, durata) {
+  const t = ac.currentTime + ritardo, o = ac.createOscillator();
+  o.type = tipo; o.frequency.setValueAtTime(da, t); o.frequency.exponentialRampToValueAtTime(a, t + durata);
+  o.connect(inviluppo(volume, t, durata)); o.start(t); o.stop(t + durata);
+}
+function soffio(filtro, da, a, q, volume, durata, attacco) {
+  const t = ac.currentTime, r = ac.createBufferSource(), f = ac.createBiquadFilter();
+  r.buffer = rumoreBianco;
+  f.type = filtro; f.Q.value = q; f.frequency.setValueAtTime(da, t); f.frequency.exponentialRampToValueAtTime(a, t + durata);
+  r.connect(f).connect(inviluppo(volume, t, durata, attacco)); r.start(t); r.stop(t + durata);
+}
+const SUONI = {
+  moneta() { nota('sine', 1760, 1760, .22, 0, .16); nota('sine', 3520, 3520, .07, 0, .1); },            // "ding"
+  urto() { nota('sawtooth', 120, 32, .35, 0, 1.2); soffio('lowpass', 900, 60, 1, .8, 1.3, .005); },        // "crash"
+  salto() { soffio('bandpass', 450, 2600, 1.2, 1.3, .3, .09); nota('sine', 220, 620, .08, 0, .2); },      // "whoosh"
+  record() { [523, 659, 784].forEach((f, i) => nota('triangle', f, f, .35, i * .18, i === 2 ? .7 : .24)); },
+  potenziamento() { [392, 587, 784, 1175].forEach((f, i) => nota('square', f, f * 1.06, .18, i * .06, .14)); },
+  rottura() { soffio('highpass', 5200, 1400, .8, .28, .4, .004); [2300, 1700, 1150].forEach((f, i) => nota('triangle', f, f * .55, .16, i * .05, .25)); },
+};
+function suono(nome) { if (ac && audioAttivo) try { SUONI[nome](); } catch {} }
+function mostraAudio() {
+  $('audio').classList.toggle('spento', !audioAttivo);
+  $('audio').setAttribute('aria-pressed', audioAttivo);
+}
+$('audio').addEventListener('click', () => {
+  audioAttivo = !audioAttivo;
+  if (ac) uscita.gain.value = audioAttivo ? 1 : 0; // zittisce anche i suoni già partiti
+  try { localStorage.setItem(CHIAVE_AUDIO, audioAttivo ? 'si' : 'no'); } catch {}
+  mostraAudio();
+  $('audio').blur(); // così lo spazio torna a far saltare
+});
+mostraAudio();
+
+/* ---------- Prospettiva ---------- */
+const LONTANO = 100, VICINO = 1, DIST = 7; // DIST: distanza tra telecamera e giocatore
+let W, H, dpr, fuoco, camera, orizzonte;
+function misura() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = $('area').clientWidth; H = $('area').clientHeight;
+  tela.width = Math.round(W * dpr); tela.height = Math.round(H * dpr);
+  // Le tre corsie entrano sempre nello schermo, anche con il telefono in verticale.
+  fuoco = Math.min(.5 * H * DIST / 4.2, .45 * W * DIST / STRADA);
+  camera = limita(.5 * H * DIST / fuoco, 4.2, 7);
+  const base = matchMedia('(hover: none) and (pointer: coarse)').matches && H > 420 ? Math.min(.85 * H, H - 128) : .85 * H; // lascia posto alle frecce
+  orizzonte = base - camera * fuoco / DIST;
+}
+new ResizeObserver(misura).observe($('area'));
+misura();
+const px = (x, d) => W / 2 + x * fuoco / d;
+const py = (y, d) => orizzonte + (camera - y) * fuoco / d;
+
+/* ---------- Disegno ---------- */
+// Riga sul terreno che si assottiglia con la distanza
+function riga(x, larga, d0, d1) {
+  c.beginPath();
+  c.moveTo(px(x - larga, d0), py(0, d0)); c.lineTo(px(x + larga, d0), py(0, d0));
+  c.lineTo(px(x + larga, d1), py(0, d1)); c.lineTo(px(x - larga, d1), py(0, d1));
+  c.fill();
+}
+function bagliore(colore, raggio) { c.shadowColor = colore; c.shadowBlur = raggio * dpr; }
+
+function disegna() {
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.fillStyle = VIOLA; c.fillRect(0, 0, W, H);
+  c.translate(scarto[0], scarto[1]);
+  // Luce all'orizzonte
+  const luce = c.createRadialGradient(W / 2, orizzonte, 0, W / 2, orizzonte, Math.max(W, H) * .45);
+  luce.addColorStop(0, 'rgba(255,105,180,.38)'); luce.addColorStop(1, 'rgba(255,105,180,0)');
+  c.fillStyle = luce; c.fillRect(-9, -9, W + 18, orizzonte + 9);
+
+  // Asfalto
+  c.fillStyle = '#251040'; riga(0, STRADA, VICINO, 900);
+  // Linee trasversali che corrono verso il giocatore
+  const PASSO_LINEE = 5;
+  for (let z = Math.ceil((g.z - DIST + VICINO) / PASSO_LINEE) * PASSO_LINEE; z < g.z + LONTANO; z += PASSO_LINEE) {
+    const d = z - g.z + DIST, y = py(0, d), a = limita(1 - d / LONTANO, 0, 1);
+    c.lineWidth = limita(.05 * fuoco / d, .5, 4);
+    c.strokeStyle = `rgba(255,105,180,${.13 * a})`;
+    c.beginPath(); c.moveTo(-9, y); c.lineTo(W + 9, y); c.stroke();
+    c.strokeStyle = `rgba(255,105,180,${.3 * a})`;
+    c.beginPath(); c.moveTo(px(-STRADA, d), y); c.lineTo(px(STRADA, d), y); c.stroke();
+  }
+  // Margini: alone largo più linea piena
+  for (const x of [-STRADA, STRADA]) {
+    c.fillStyle = 'rgba(255,105,180,.14)'; riga(x, .32, VICINO, 900);
+    c.fillStyle = 'rgba(255,105,180,.3)'; riga(x, .17, VICINO, 900);
+    c.fillStyle = ROSA; riga(x, .08, VICINO, 900);
+  }
+  // Divisori di corsia tratteggiati
+  c.fillStyle = ROSA;
+  for (let z = Math.floor((g.z - DIST) / 5) * 5; z < g.z + LONTANO; z += 5) {
+    const d = z - g.z + DIST;
+    if (d + 2.6 > VICINO) for (const l of [-.5, .5]) riga(l * CORSIA, .05, Math.max(d, VICINO), d + 2.6);
+  }
+
+  disegnaCombo(); // sopra l'orizzonte, dove gli ostacoli non arrivano: si leggono entrambi
+
+  // Oggetti dal più lontano al più vicino
+  const cose = [
+    ...g.ostacoli.map(o => ({ d: o.z - g.z + DIST, f: ostacolo, o })),
+    ...g.monete.map(m => ({ d: m.z - g.z + DIST, f: moneta, o: m })),
+    ...g.bonus.map(b => ({ d: b.z - g.z + DIST, f: potenziamento, o: b })),
+    { d: DIST, f: giocatore },
+  ].filter(k => k.d > 1.6 && k.d < LONTANO).sort((a, b) => b.d - a.d);
+  for (const k of cose) { c.globalAlpha = limita((LONTANO - k.d) / 20, 0, 1); k.f(k.d, k.o); }
+
+  for (const s of g.scintille) {
+    c.fillStyle = s.colore;
+    if (s.raggio) { // puntino della moneta
+      const q = fuoco / DIST;
+      c.globalAlpha = limita(s.vita / VITA_PARTICELLE, 0, 1);
+      bagliore(VERDE, .12 * q);
+      c.beginPath(); c.arc(px(s.x, DIST), py(s.y, DIST), s.raggio * q, 0, 7); c.fill();
+      c.shadowBlur = 0;
+      continue;
+    }
+    c.globalAlpha = limita(s.vita * 3, 0, 1);
+    const l = .1 * fuoco / DIST; c.fillRect(px(s.x, DIST) - l / 2, py(s.y, DIST) - l / 2, l, l);
+  }
+  c.globalAlpha = 1;
+  disegnaLinee();
+}
+function disegnaCombo() {
+  if (g.combo < 2) return;
+  const k = g.lampo / DURATA_LAMPO, corpo = Math.min(H * .24, W * .34);
+  c.save();
+  c.translate(W / 2, orizzonte - corpo * .42);
+  if (!menoMovimento.matches) c.scale(1 + k * .45, 1 + k * .45);
+  c.globalAlpha = misto(limita(g.comboTempo / .8, 0, 1) * .8, 1, k); // si spegne quando sta per scadere
+  c.font = `800 ${corpo}px ${CARATTERE}`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  bagliore(VERDE, corpo * (.18 + .3 * k));
+  c.fillStyle = k > .4 ? '#fff' : VERDE; // lampo bianco a ogni aumento
+  c.fillText('x' + g.combo, 0, 0);
+  c.fillText('x' + g.combo, 0, 0);
+  c.restore();
+}
+function ostacolo(d, o) {
+  const s = fuoco / d, l = 1.75 * s, a = (o.alto ? ALTO_ALTO : ALTO_BASSO) * s, x = px(o.corsia * CORSIA, d) - l / 2, y = py(0, d) - a;
+  const colore = o.alto ? ROSA_SCURO : ROSA;
+  bagliore(colore, limita(.35 * s, 3, 28));
+  c.fillStyle = colore; c.fillRect(x, y, l, a);
+  c.shadowBlur = 0;
+  c.strokeStyle = '#ffd6ea'; c.lineWidth = Math.max(.5, .05 * s);
+  c.strokeRect(x + .1 * s, y + .1 * s, l - .2 * s, a - .2 * s);
+  if (o.alto) { // la croce dice "da qui non si passa"
+    c.beginPath();
+    c.moveTo(x + .1 * s, y + .1 * s); c.lineTo(x + l - .1 * s, y + a - .1 * s);
+    c.moveTo(x + l - .1 * s, y + .1 * s); c.lineTo(x + .1 * s, y + a - .1 * s);
+    c.stroke();
+  }
+}
+function moneta(d, m) {
+  const s = fuoco / d, x = px(m.x, d), y = py(m.y, d);
+  bagliore(VERDE, limita(.3 * s, 2, 18));
+  c.fillStyle = VERDE; c.beginPath(); c.arc(x, y, .38 * s, 0, 7); c.fill();
+  c.shadowBlur = 0;
+  c.strokeStyle = VIOLA; c.lineWidth = Math.max(.5, .06 * s);
+  c.beginPath(); c.arc(x, y, .25 * s, 0, 7); c.stroke();
+}
+function potenziamento(d, b) {
+  const s = fuoco / d, x = px(b.corsia * CORSIA, d), y = py(.95 + Math.sin(g.t * 4) * .08, d), raggio = .66 * s;
+  const colore = b.tipo === 'magnete' ? BLU : ARANCIO;
+  bagliore(colore, limita(.6 * s, 5, 34));
+  cerchio(x, y, raggio, colore); cerchio(x, y, raggio, colore);
+  c.shadowBlur = 0;
+  c.strokeStyle = '#fff'; c.lineWidth = Math.max(.7, .07 * s);
+  c.beginPath(); c.arc(x, y, raggio * .86, 0, 7); c.stroke();
+  c.fillStyle = '#fff'; c.font = `800 ${raggio * 1.15}px ${CARATTERE}`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(b.tipo === 'magnete' ? 'M' : 'S', x, y + raggio * .06);
+}
+function cerchio(x, y, raggio, colore) { c.fillStyle = colore; c.beginPath(); c.arc(x, y, raggio, 0, 7); c.fill(); }
+// Aura arancione dello scudo; arco blu che si accorcia con il tempo rimasto al magnete
+function disegnaAure(x, y, l) {
+  if (g.scudo) {
+    const raggio = l * (.88 + Math.sin(g.t * 5) * .03);
+    cerchio(x, y, raggio, 'rgba(255,138,31,.2)');
+    bagliore(ARANCIO, l * .3);
+    c.strokeStyle = ARANCIO; c.lineWidth = l * .07;
+    c.beginPath(); c.arc(x, y, raggio, 0, 7); c.stroke(); c.stroke();
+  }
+  if (g.magnete > 0) {
+    bagliore(BLU, l * .3);
+    c.strokeStyle = BLU; c.lineWidth = l * .07; c.lineCap = 'round';
+    c.beginPath(); c.arc(x, y, l * 1.06, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.magnete / SECONDI_MAGNETE); c.stroke();
+    c.lineCap = 'butt';
+  }
+  c.shadowBlur = 0;
+}
+
+// Scia: le 4 posizioni precedenti, dal 40% di opacità verso lo 0%.
+const COPIE_SCIA = 4, PASSI_SCIA = 5; // una copia ogni 5 passi di gioco, circa 0,04 secondi
+function disegnaScia(d) {
+  c.fillStyle = VERDE;
+  for (let i = COPIE_SCIA; i >= 1; i--) {
+    const p = g.scia[i * PASSI_SCIA];
+    if (!p) continue;
+    // Il giocatore avanza, quindi le copie più vecchie sono un po' più vicine a noi.
+    const di = d - i * .32, s = fuoco / di, l = LATO * (1 - i * .07) * s;
+    c.globalAlpha = .4 * (1 - (i - 1) / COPIE_SCIA);
+    c.fillRect(px(p[0], di) - l / 2, py(p[1] + LATO / 2 + .08, di) - l / 2, l, l);
+  }
+  c.globalAlpha = 1;
+}
+function giocatore(d) {
+  disegnaScia(d);
+  const s = fuoco / d, l = LATO * s, x = px(g.x, d), y = py(g.y + LATO / 2 + .08, d), ombra = 1 - g.y * .22;
+  c.fillStyle = 'rgba(57,255,20,.2)';
+  c.beginPath(); c.ellipse(x, py(0, d), l * .8 * ombra, l * .17 * ombra, 0, 0, 7); c.fill();
+  c.save(); c.translate(x, y);
+  c.rotate(limita((g.corsia * CORSIA - g.x) * .12, -.25, .25));
+  c.fillStyle = VERDE;
+  bagliore(VERDE, .7 * s); c.fillRect(-l / 2, -l / 2, l, l);
+  bagliore(VERDE, .25 * s); c.fillRect(-l / 2, -l / 2, l, l);
+  c.restore();
+  disegnaAure(x, y, l);
+}
+
+/* ---------- Comandi ---------- */
+const fermo = () => stato !== 'corsa' || coricato.matches || ripresa > 0;
+function salta() { if (!fermo()) g.attesaSalto = .12; } // vale anche se premuto un attimo prima di atterrare
+function sposta(verso) { if (!fermo()) g.corsia = limita(g.corsia + verso, -1, 1); }
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Space') {
+    if (e.target instanceof HTMLButtonElement) return; // ci pensa il pulsante
+    e.preventDefault();
+    if (stato === 'corsa') { if (!e.repeat) salta(); return; }
+    const pronto = stato === 'inizio' || (stato === 'fine' && performance.now() - fineAlle > 500);
+    if (pronto && !e.repeat) inizia();
+  } else if (['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(e.code)) {
+    e.preventDefault();
+    if (!e.repeat) sposta(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
+  }
+});
+$('inizio').addEventListener('click', inizia);
+$('ancora').addEventListener('click', inizia);
+async function copia(testo) {
+  try { await navigator.clipboard.writeText(testo); return true; } catch {}
+  // Riserva per i browser che bloccano l'API degli appunti
+  const campo = document.createElement('textarea');
+  campo.value = testo; campo.style.cssText = 'position:fixed;top:0;opacity:0';
+  document.body.append(campo); campo.select();
+  let riuscito = false;
+  try { riuscito = document.execCommand('copy'); } catch {}
+  campo.remove();
+  return riuscito;
+}
+$('condividi').addEventListener('click', async e => {
+  if (e.detail) $('condividi').blur(); // dopo un clic lo spazio torna a far ripartire il gioco
+  const riuscito = await copia(`🏃 Ho totalizzato ${punti()} in Olivia's Neon Runner! Riuscirai a battermi? 🎮 ${window.location.href}`);
+  const t = $('copiato');
+  t.textContent = riuscito ? 'Copiato!' : 'Copia non riuscita';
+  t.classList.remove('mostra'); void t.offsetWidth; t.classList.add('mostra'); // fa ripartire l'animazione
+});
+
+// Scorrimento: la mossa scatta nell'istante in cui il dito supera i 30 px, senza aspettare che si alzi.
+// Ogni dito è seguito da solo, così si può giocare anche con due pollici.
+const SCORRIMENTO_MIN = 30;
+const MOSSE = { sinistra: () => sposta(-1), destra: () => sposta(1), su: salta, giu: () => {} };
+const dita = new Map();
+tela.addEventListener('pointerdown', e => { dita.set(e.pointerId, { x: e.clientX, y: e.clientY, ultima: null }); });
+addEventListener('pointermove', e => {
+  const dito = dita.get(e.pointerId);
+  if (!dito) return;
+  const dx = e.clientX - dito.x, dy = e.clientY - dito.y, orizzontale = Math.abs(dx) > Math.abs(dy);
+  const verso = orizzontale ? (dx < 0 ? 'sinistra' : 'destra') : (dy < 0 ? 'su' : 'giu');
+  if (verso === dito.ultima) { dito.x = e.clientX; dito.y = e.clientY; return; } // stesso gesto che continua: una sola mossa
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < SCORRIMENTO_MIN) return;
+  MOSSE[verso]();
+  // Cambiando direzione senza staccare il dito parte una nuova mossa.
+  dito.x = e.clientX; dito.y = e.clientY; dito.ultima = verso;
+});
+for (const tipo of ['pointerup', 'pointercancel']) addEventListener(tipo, e => {
+  dita.delete(e.pointerId);
+  for (const b of $('frecce').children) if (b.dito === e.pointerId) b.classList.remove('premuto');
+});
+for (const b of $('frecce').children) b.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  b.dito = e.pointerId;
+  b.classList.add('premuto');
+  MOSSE[b.dataset.mossa]();
+});
+$('frecce').addEventListener('contextmenu', e => e.preventDefault());
+
+// Blocco in verticale. Android lo permette solo a schermo intero; altrove compare l'avviso "Gira il telefono".
+const aTocco = matchMedia('(hover: none) and (pointer: coarse)');
+const schermoLargo = matchMedia('(hover: none) and (pointer: coarse) and (orientation: landscape)');
+// Dentro un iframe conta la forma del riquadro, non quella del telefono: lì il blocco non si applica.
+const incorporato = document.documentElement.classList.contains('incorporato');
+const coricato = { get matches() { return !incorporato && schermoLargo.matches; } };
+let ripresa = 0, bloccoProvato = false; // ripresa: secondi di attesa dopo aver raddrizzato il telefono
+async function bloccaVerticale() {
+  if (bloccoProvato || !aTocco.matches || !screen.orientation?.lock) return;
+  bloccoProvato = true;
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await screen.orientation.lock('portrait');
+  } catch {} // non permesso: resta l'avviso
+}
+tela.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- Ciclo: logica a passo fisso, uguale su ogni schermo ---------- */
+const PASSO = 1 / 120;
+let prima = performance.now(), resto = 0;
+function ciclo(ora) {
+  const dt = limita((ora - prima) / 1000, 0, .1); // se la scheda era nascosta, il gioco riprende da dov'era
+  prima = ora;
+  if (coricato.matches) { if (stato === 'corsa') ripresa = 1; }
+  else if (ripresa > 0) ripresa -= dt;
+  else if (stato === 'corsa') {
+    resto += dt;
+    while (resto >= PASSO && stato === 'corsa') { aggiorna(PASSO); resto -= PASSO; }
+    $('punti').textContent = punti();
+  }
+  else if (stato === 'urto') vibra(dt);
+  muoviScintille(dt);
+  disegnaFesta(dt);
+  if (stato !== 'inizio') disegna(); // la schermata iniziale copre tutto
+  requestAnimationFrame(ciclo);
+}
+requestAnimationFrame(ciclo);
+</script>
+</body>
+</html>
